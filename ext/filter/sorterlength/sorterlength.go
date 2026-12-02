@@ -3,6 +3,7 @@ package sorterlength
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"unicode/utf8"
 
@@ -17,7 +18,7 @@ func New() cmp.Filter { return filter{} }
 func (filter) Name() string { return "sorterlength" }
 
 func (filter) Filter(_ context.Context, in cmp.FilterInput) ([]cmp.Item, error) {
-	out := append([]cmp.Item(nil), in.Items...)
+	out := slices.Clone(in.Items)
 	sort.SliceStable(out, func(i, j int) bool {
 		return utf8.RuneCountInString(out[i].Word) < utf8.RuneCountInString(out[j].Word)
 	})

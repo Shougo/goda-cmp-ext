@@ -7,6 +7,8 @@ package sorterrank
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -46,7 +48,7 @@ func (f filter) Filter(ctx context.Context, in cmp.FilterInput) ([]cmp.Item, err
 			scores[it.Word] = score(it.Word, in.Complete, cache, lnum)
 		}
 	}
-	out := append([]cmp.Item(nil), in.Items...)
+	out := slices.Clone(in.Items)
 	sort.SliceStable(out, func(a, b int) bool { return scores[out[a].Word] > scores[out[b].Word] })
 	return out, nil
 }
@@ -85,9 +87,7 @@ func (f filter) words(ctx context.Context, in cmp.FilterInput) map[string]int {
 	for k := range f.cache {
 		delete(f.cache, k)
 	}
-	for k, v := range cache {
-		f.cache[k] = v
-	}
+	maps.Copy(f.cache, cache)
 	return f.cache
 }
 

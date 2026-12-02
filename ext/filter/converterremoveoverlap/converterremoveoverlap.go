@@ -9,6 +9,7 @@ package converterremoveoverlap
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -46,11 +47,11 @@ func tokens(s string) []string {
 func overlapLength(left string, next []string) int {
 	joined := strings.Join(next, "")
 	n := len(joined)
-	for i := len(next) - 1; i >= 0; i-- {
+	for _, part := range slices.Backward(next) {
 		if strings.HasSuffix(left, joined[:n]) {
 			return n
 		}
-		n -= len(next[i])
+		n -= len(part)
 	}
 	return 0
 }
@@ -72,7 +73,7 @@ func (filter) Filter(ctx context.Context, in cmp.FilterInput) ([]cmp.Item, error
 			}
 		}
 	}
-	out := append([]cmp.Item(nil), in.Items...)
+	out := slices.Clone(in.Items)
 	for i, it := range out {
 		w := it.Word
 		ov := overlapLength(w, next)

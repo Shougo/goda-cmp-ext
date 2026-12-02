@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -120,8 +121,8 @@ func History(path string, limit int) []string {
 		l := string(line)
 		// A command of several lines (zsh, goda-term-ui-shell): a
 		// backslash at the end of each line but the last.
-		if strings.HasSuffix(l, "\\") {
-			cont = append(cont, strings.TrimSuffix(l, "\\"))
+		if before, ok := strings.CutSuffix(l, "\\"); ok {
+			cont = append(cont, before)
 			continue
 		}
 		if cont != nil {
@@ -138,10 +139,10 @@ func History(path string, limit int) []string {
 	// Each command once, from the end.
 	seen := map[string]bool{}
 	var uniq []string
-	for i := len(cmds) - 1; i >= 0; i-- {
-		if !seen[cmds[i]] {
-			seen[cmds[i]] = true
-			uniq = append(uniq, cmds[i])
+	for _, cmd := range slices.Backward(cmds) {
+		if !seen[cmd] {
+			seen[cmd] = true
+			uniq = append(uniq, cmd)
 		}
 	}
 	return uniq[:min(limit, len(uniq))]

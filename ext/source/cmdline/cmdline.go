@@ -129,8 +129,7 @@ func (source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gathe
 	for _, w := range results {
 		// UserData keeps the word as the source made it: the engine may put
 		// what other sources start with in front of Word.
-		if strings.HasSuffix(w, "/") {
-			word := strings.TrimSuffix(w, "/")
+		if word, ok := strings.CutSuffix(w, "/"); ok {
 			items = append(items, cmp.Item{Word: word, Abbr: w, UserData: word})
 		} else {
 			items = append(items, cmp.Item{Word: w, UserData: w})

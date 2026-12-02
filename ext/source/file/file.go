@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -212,7 +213,7 @@ func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gat
 	var points []point
 	if isAbs {
 		m := max(*p.CwdMaxItems, *p.BufMaxItems)
-		for _, n := range append(append([]int{}, p.ProjFromCwdMaxItems...), p.ProjFromBufMaxItems...) {
+		for _, n := range slices.Concat(p.ProjFromCwdMaxItems, p.ProjFromBufMaxItems) {
 			m = max(m, n)
 		}
 		points = append(points, point{dir: "", max: m, asRoot: true})

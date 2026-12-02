@@ -655,8 +655,7 @@ func (f *frames) methods() []string {
 func TestNothingAfterShutdown(t *testing.T) {
 	var f frames
 	c := newConn(&f)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() { _ = c.call(ctx, "shutdown", nil, nil) }()
 	for i := 0; len(f.methods()) == 0; i++ {
 		if i == 500 {

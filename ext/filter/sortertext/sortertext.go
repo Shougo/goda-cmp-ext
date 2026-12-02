@@ -4,6 +4,7 @@ package sortertext
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
@@ -17,7 +18,7 @@ func New() cmp.Filter { return filter{} }
 func (filter) Name() string { return "sortertext" }
 
 func (filter) Filter(_ context.Context, in cmp.FilterInput) ([]cmp.Item, error) {
-	out := append([]cmp.Item(nil), in.Items...)
+	out := slices.Clone(in.Items)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Sort() < out[j].Sort() })
 	return out, nil
 }

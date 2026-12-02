@@ -16,6 +16,7 @@ package vim
 import (
 	"context"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -134,12 +135,12 @@ var (
 // ten, prev the lines above, the nearest last), after the last "|".
 func curText(input string, prev []string) string {
 	cur := input
-	for i := len(prev) - 1; i >= 0; i-- {
+	for _, p := range slices.Backward(prev) {
 		if !emptyText.MatchString(cur) && !continuedText.MatchString(cur) {
 			break
 		}
-		if nonBlank.MatchString(prev[i]) || lineContinue.MatchString(cur) {
-			cur = prev[i] + lineContinue.ReplaceAllString(cur, "")
+		if nonBlank.MatchString(p) || lineContinue.MatchString(cur) {
+			cur = p + lineContinue.ReplaceAllString(cur, "")
 		} else {
 			break
 		}
@@ -268,7 +269,7 @@ func (s source) options(ctx context.Context, h sdk.Host) ([]cmp.Item, error) {
 		}
 		opts = append(opts, n)
 	}
-	for _, o := range opts[:len(opts):len(opts)] {
+	for _, o := range slices.Clip(opts) {
 		if !strings.HasSuffix(o, "=") {
 			opts = append(opts, "no"+o)
 		}

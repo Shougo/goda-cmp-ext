@@ -4,6 +4,7 @@ package convertertruncateabbr
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 )
@@ -39,7 +40,7 @@ func (f filter) WithParams(p cmp.Params) (any, error) {
 }
 
 func (f filter) Filter(_ context.Context, in cmp.FilterInput) ([]cmp.Item, error) {
-	out := append([]cmp.Item(nil), in.Items...)
+	out := slices.Clone(in.Items)
 	for i, it := range out {
 		if r := []rune(it.Display()); len(r) > f.max {
 			out[i].Abbr = string(r[:f.max-1]) + "…"

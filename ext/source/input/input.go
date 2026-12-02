@@ -70,8 +70,8 @@ func (source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gathe
 	}
 	items := make([]cmp.Item, 0, len(results))
 	for _, w := range results {
-		if strings.HasSuffix(w, "/") {
-			items = append(items, cmp.Item{Word: strings.TrimSuffix(w, "/"), Abbr: w})
+		if word, ok := strings.CutSuffix(w, "/"); ok {
+			items = append(items, cmp.Item{Word: word, Abbr: w})
 		} else {
 			items = append(items, cmp.Item{Word: w})
 		}

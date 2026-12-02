@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -17,7 +18,7 @@ import (
 // since accepted the item, which changed the cursor line only. LSP forbids
 // additional edits that touch the completed text, so this is safe.
 func applyEdits(ctx context.Context, h sdk.Host, bufnr int, enc string, edits []textEdit) error {
-	edits = append([]textEdit(nil), edits...)
+	edits = slices.Clone(edits)
 	sort.SliceStable(edits, func(i, j int) bool {
 		a, b := edits[i].Range.Start, edits[j].Range.Start
 		return a.Line > b.Line || a.Line == b.Line && a.Character > b.Character

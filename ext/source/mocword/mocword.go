@@ -108,7 +108,7 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 	}
 	preceding := complete[:offset]
 	var items []cmp.Item
-	for _, w := range strings.Fields(line) {
+	for w := range strings.FieldsSeq(line) {
 		items = append(items, cmp.Item{Word: preceding + w})
 	}
 	return cmp.Gathered{Start: start, Items: items}, nil
