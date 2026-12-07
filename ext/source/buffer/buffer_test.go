@@ -75,3 +75,17 @@ func TestKeywordPattern(t *testing.T) {
 		}
 	}
 }
+
+// What is typed is not offered, even when the buffer has it elsewhere, as
+// by the source around.
+func TestTyped(t *testing.T) {
+	s := New(Params{}).(source)
+	h := host("% vim foo", "% vimrc", "% vim")
+	if err := s.read(context.Background(), h, 1, "goda-term-shell", true); err != nil {
+		t.Fatal(err)
+	}
+	ws := words(t, s, h, "")
+	if slices.Contains(ws, "vim") || !slices.Contains(ws, "vimrc") || !slices.Contains(ws, "foo") {
+		t.Errorf("typed %q: %q", "vim", ws)
+	}
+}
