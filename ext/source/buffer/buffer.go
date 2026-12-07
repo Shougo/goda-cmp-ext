@@ -208,6 +208,8 @@ func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gat
 		bufnrs = append(bufnrs, b)
 	}
 	slices.Sort(bufnrs)
+	start := c.KeywordStart()
+	typed := c.Input[start:]
 	var items []cmp.Item
 	for _, b := range bufnrs {
 		buf := s.buffers[b]
@@ -222,10 +224,14 @@ func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gat
 			menu = filepath.Base(buf.name)
 		}
 		for _, w := range buf.wordsOf(c) {
+			// Never offer what is already typed, as the source around.
+			if w == typed {
+				continue
+			}
 			items = append(items, cmp.Item{Word: w, Menu: menu})
 		}
 	}
-	return cmp.Gathered{Start: c.KeywordStart(), Items: items}, nil
+	return cmp.Gathered{Start: start, Items: items}, nil
 }
 
 // wordsOf returns the words of the buffer by the keyword pattern of c,
