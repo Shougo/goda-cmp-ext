@@ -50,3 +50,57 @@ func TestKeywordPattern(t *testing.T) {
 		t.Errorf("start %d words %q", g.Start, words)
 	}
 }
+
+// The parts of the words that subwordPattern finds are offered too: the
+// branch name in the path of a bundle.
+func TestSubwordPattern(t *testing.T) {
+	in := "% git pull --ff-only ~/Downloads/exp-electron.bundle exp"
+	c := &cmp.Context{Bufnr: 1, Lnum: 1, Input: in}
+	if err := c.SetKeywordPattern(`[0-9a-zA-Z_./#:-]*`); err != nil {
+		t.Fatal(err)
+	}
+	gather := func(p around.Params) []string {
+		t.Helper()
+		g, err := around.New(p).Gather(context.Background(), cmptest.Lines(in), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Start != len(in)-len("exp") {
+			t.Errorf("start %d", g.Start)
+		}
+		var words []string
+		for _, it := range g.Items {
+			words = append(words, it.Word)
+		}
+		return words
+	}
+	if words := gather(around.Params{}); slices.Contains(words, "exp-electron") {
+		t.Errorf("without subwordPattern: %q", words)
+	}
+	words := gather(around.Params{SubwordPattern: `[0-9a-zA-Z_-]+`})
+	for _, w := range []string{"/Downloads/exp-electron.bundle", "Downloads", "exp-electron", "bundle", "--ff-only"} {
+		if !slices.Contains(words, w) {
+			t.Errorf("%q is missing: %q", w, words)
+		}
+	}
+	if slices.Contains(words, "exp") {
+		t.Errorf("what is typed is offered: %q", words)
+	}
+}
+
+// A subwordPattern that does not compile is an error of the parameters.
+func TestSubwordPatternError(t *testing.T) {
+	src := around.New(around.Params{})
+	ws, ok := src.(interface {
+		WithParams(cmp.Params) (any, error)
+	})
+	if !ok {
+		t.Fatal("no WithParams")
+	}
+	if _, err := ws.WithParams(cmp.Params{"subwordPattern": "("}); err == nil {
+		t.Error("no error for a bad subwordPattern")
+	}
+	if _, err := ws.WithParams(cmp.Params{"subwordPattern": "[a-z]+"}); err != nil {
+		t.Error(err)
+	}
+}

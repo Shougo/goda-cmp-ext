@@ -4,6 +4,8 @@ package around
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -16,9 +18,19 @@ type Params struct {
 	// MaxLines: only this many lines around the cursor are scanned
 	// (default 5000).
 	MaxLines int `json:"maxLines"`
+	// SubwordPattern: the matches of this regular expression (RE2) in
+	// each word are offered too (default "": none). It gives the parts of
+	// the words of a keywordPattern that takes in whole paths: with
+	// `[0-9a-zA-Z_-]+`, "~/Downloads/exp-electron.bundle" offers
+	// "exp-electron" besides "/Downloads/exp-electron.bundle".
+	SubwordPattern string `json:"subwordPattern"`
 }
 
-type source struct{ p Params }
+type source struct {
+	p       Params
+	subword *regexp.Regexp
+	err     error // SubwordPattern does not compile
+}
 
 // New returns the source, named "around".
 func New(p Params) cmp.Source {
@@ -28,7 +40,11 @@ func New(p Params) cmp.Source {
 	if p.MaxLines <= 0 {
 		p.MaxLines = 5000
 	}
-	return source{p}
+	s := source{p: p}
+	if p.SubwordPattern != "" {
+		s.subword, s.err = regexp.Compile(p.SubwordPattern)
+	}
+	return s
 }
 
 func (source) Name() string { return "around" }
@@ -40,10 +56,17 @@ func (s source) WithParams(p cmp.Params) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return New(np), nil
+	ns := New(np)
+	if err := ns.(source).err; err != nil {
+		return nil, fmt.Errorf("subwordPattern: %w", err)
+	}
+	return ns, nil
 }
 
 func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gathered, error) {
+	if s.err != nil {
+		return cmp.Gathered{}, fmt.Errorf("subwordPattern: %w", s.err)
+	}
 	start := c.KeywordStart()
 	typed := c.Input[start:]
 
@@ -63,6 +86,13 @@ func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gat
 
 	seen := map[string]bool{typed: true} // never offer what is already typed
 	var items []cmp.Item
+	add := func(w string) {
+		if len([]rune(w)) < s.p.MinLength || seen[w] {
+			return
+		}
+		seen[w] = true
+		items = append(items, cmp.Item{Word: w})
+	}
 	// Walk outwards from the cursor: distance 0, then +1/-1, ...
 	for d := range lines {
 		idx := []int{cur + d}
@@ -79,11 +109,12 @@ func (s source) Gather(ctx context.Context, h sdk.Host, c *cmp.Context) (cmp.Gat
 				line = c.Input[:start]
 			}
 			for _, w := range c.Words(line) {
-				if len([]rune(w)) < s.p.MinLength || seen[w] {
-					continue
+				add(w)
+				if s.subword != nil {
+					for _, sw := range s.subword.FindAllString(w, -1) {
+						add(sw)
+					}
 				}
-				seen[w] = true
-				items = append(items, cmp.Item{Word: w})
 			}
 		}
 		if ctx.Err() != nil {
