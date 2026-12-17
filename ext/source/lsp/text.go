@@ -35,13 +35,18 @@ func units(s, enc string) int {
 }
 
 // byteOffset converts a character offset in the units of enc into a byte
-// offset in line, clamped to the line.
+// offset in line, clamped to the line. An offset inside a character moves to
+// the end of the character.
 func byteOffset(line string, char int, enc string) int {
 	if char <= 0 {
 		return 0
 	}
 	if enc == encUTF8 {
-		return min(char, len(line))
+		i := min(char, len(line))
+		for i < len(line) && !utf8.RuneStart(line[i]) {
+			i++
+		}
+		return i
 	}
 	n := 0
 	for i, r := range line {
@@ -84,7 +89,8 @@ func stripInto(b *strings.Builder, s string, nested bool) int {
 	for i < len(s) {
 		c := s[i]
 		switch {
-		case c == '\\' && i+1 < len(s):
+		case c == '\\' && i+1 < len(s) && strings.IndexByte(`$}\`, s[i+1]) >= 0:
+			// A backslash escapes only "$", "}" and itself.
 			b.WriteByte(s[i+1])
 			i += 2
 		case c == '}' && nested:

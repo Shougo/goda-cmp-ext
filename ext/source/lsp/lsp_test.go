@@ -508,12 +508,18 @@ func TestText(t *testing.T) {
 		"f(${1:x}, ${2:y})":  "f(x, y)",
 		"${1|one,two|} end":  "one end",
 		`a\$b`:               "a$b",
+		`C:\dir\0`:           `C:\dir\0`,
+		`\\ \}`:              `\ }`,
 		"${1:outer ${2:in}}": "outer in",
 		"${TM_FILENAME:f}":   "f",
 	} {
 		if got := stripSnippet(in); got != want {
 			t.Errorf("stripSnippet(%q) = %q, want %q", in, got, want)
 		}
+	}
+	// An offset inside "あ" (3 bytes) moves to its end.
+	if b := byteOffset("あい", 1, encUTF8); b != 3 {
+		t.Errorf("byteOffset(utf-8, 1) inside a character = %d, want 3", b)
 	}
 	if u := fileURI("/a b/c.go"); u != "file:///a%20b/c.go" {
 		t.Errorf("fileURI = %q", u)
