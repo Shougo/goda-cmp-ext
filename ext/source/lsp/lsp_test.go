@@ -510,6 +510,9 @@ func TestText(t *testing.T) {
 		`a\$b`:               "a$b",
 		`C:\dir\0`:           `C:\dir\0`,
 		`\\ \}`:              `\ }`,
+		`${1|a\,b,c|}`:       "a,b",
+		`${1|a\|b|c|} d`:     "a|b d",
+		`${1|\\|}x`:          `\x`,
 		"${1:outer ${2:in}}": "outer in",
 		"${TM_FILENAME:f}":   "f",
 	} {

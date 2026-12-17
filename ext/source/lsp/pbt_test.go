@@ -127,3 +127,32 @@ func TestPBTStripSnippetPlain(t *testing.T) {
 		}
 	})
 }
+
+// escapeChoice escapes an option of a choice: a backslash before "$", "}",
+// "\\", "," and "|".
+func escapeChoice(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if strings.ContainsRune(`$}\,|`, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// A choice, its options escaped, gives its first option.
+func TestPBTStripSnippetChoice(t *testing.T) {
+	pbt.Check(t, func(t *pbt.T) {
+		opts := pbt.SliceOfN(snippetGen, 1, 4).Draw(t, "options")
+		esc := make([]string, len(opts))
+		for i, o := range opts {
+			esc[i] = escapeChoice(o)
+		}
+		s := "${1|" + strings.Join(esc, ",") + "|}"
+		t.Classify(strings.ContainsAny(opts[0], `,|\`), `"," "|" or "\" in the first`)
+		if got := stripSnippet(s); got != opts[0] {
+			t.Fatalf("stripSnippet(%q) = %q, want %q", s, got, opts[0])
+		}
+	})
+}

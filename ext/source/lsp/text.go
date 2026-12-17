@@ -110,16 +110,7 @@ func stripInto(b *strings.Builder, s string, nested bool) int {
 				i += stripInto(b, s[i:], true)
 			} else if i < len(s) && s[i] == '|' {
 				i++
-				end := strings.IndexAny(s[i:], ",|")
-				if end < 0 {
-					end = len(s) - i
-				}
-				b.WriteString(s[i : i+end])
-				if close := strings.Index(s[i:], "|}"); close >= 0 {
-					i += close + 1
-				} else {
-					i = len(s)
-				}
+				i += stripChoice(b, s[i:])
 			}
 			if i < len(s) && s[i] == '}' {
 				i++
@@ -130,6 +121,29 @@ func stripInto(b *strings.Builder, s string, nested bool) int {
 		}
 	}
 	return i
+}
+
+// stripChoice writes the first option of a choice, s being what follows
+// "${1|", and returns how many bytes it consumed, up to the "}" of the
+// closing "|}". In a choice a backslash also escapes "," and "|".
+func stripChoice(b *strings.Builder, s string) int {
+	first := true
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' && i+1 < len(s) && strings.IndexByte(`$}\,|`, s[i+1]) >= 0:
+			if first {
+				b.WriteByte(s[i+1])
+			}
+			i++
+		case c == '|' && i+1 < len(s) && s[i+1] == '}':
+			return i + 1
+		case c == ',' || c == '|':
+			first = false
+		case first:
+			b.WriteByte(c)
+		}
+	}
+	return len(s)
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
