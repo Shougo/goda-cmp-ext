@@ -26,11 +26,11 @@ jobs:
       # The end-to-end tests (of ext/source/lsp) run in every editor they
       # find, with goda-cmp.vim and goda.vim of go.mod.
       - name: Install Vim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           version: stable
       - name: Install Neovim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           neovim: true
           version: stable
