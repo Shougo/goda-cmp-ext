@@ -19,6 +19,8 @@ import (
 // additional edits that touch the completed text, so this is safe.
 func applyEdits(ctx context.Context, h sdk.Host, bufnr int, enc string, edits []textEdit) error {
 	edits = slices.Clone(edits)
+	// Those of one position too: the last of the array is the last in the text.
+	slices.Reverse(edits)
 	sort.SliceStable(edits, func(i, j int) bool {
 		a, b := edits[i].Range.Start, edits[j].Range.Start
 		return a.Line > b.Line || a.Line == b.Line && a.Character > b.Character

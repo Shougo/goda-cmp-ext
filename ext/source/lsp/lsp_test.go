@@ -549,6 +549,23 @@ func TestApplyEdits(t *testing.T) {
 	}
 }
 
+// Insertions at one position stay in the order of the array, as LSP says.
+func TestApplyEditsSamePosition(t *testing.T) {
+	ed := cmptest.NewEditor("f.ts", "x", "foo")
+	ed.SetCursor(2, 3)
+	at := lspRange{Start: position{0, 0}, End: position{0, 0}}
+	edits := []textEdit{
+		{Range: at, NewText: "import a\n"},
+		{Range: at, NewText: "import b\n"},
+	}
+	if err := applyEdits(context.Background(), ed.Host(), 1, encUTF8, edits); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"import a", "import b", "x", "foo"}; !reflect.DeepEqual(ed.Lines(1), want) {
+		t.Errorf("lines = %q, want %q", ed.Lines(1), want)
+	}
+}
+
 // fakeLog runs the fake server with env, has f use it, stops it and returns
 // the methods it got.
 func fakeLog(t *testing.T, env []string, f func(s *Source, ed *cmptest.Editor)) []string {
