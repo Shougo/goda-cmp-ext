@@ -688,3 +688,19 @@ func TestNothingAfterShutdown(t *testing.T) {
 		t.Errorf("sent %q, want %q", got, want)
 	}
 }
+
+// A server that ends at once is not started at every request.
+func TestRestartInterval(t *testing.T) {
+	dir := t.TempDir()
+	s := New(Params{Command: []string{"no-such-language-server-xyz"}, InitTimeout: time.Second})
+	file := filepath.Join(dir, "a.go")
+	cl := s.client(file)
+	<-cl.ready
+	if got := s.client(file); got != cl {
+		t.Error("started again at once")
+	}
+	cl.started = time.Now().Add(-restartInterval)
+	if got := s.client(file); got == cl {
+		t.Error("not started again")
+	}
+}

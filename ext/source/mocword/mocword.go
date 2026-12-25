@@ -10,12 +10,14 @@ package mocword
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 	"github.com/Shougo/goda.vim/sdk"
@@ -34,11 +36,22 @@ type source struct {
 }
 
 type state struct {
-	mu  sync.Mutex
-	cmd *exec.Cmd
-	in  io.WriteCloser
-	out *bufio.Reader
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	in   io.WriteCloser
+	out  chan string   // the answers, a line each
+	quit chan struct{} // closed to stop the reader of the answers
+	dead chan struct{} // closed when the process ended
+	// stale counts the answers still to come for the requests that gave up
+	// waiting: they come first.
+	stale int
+	// started: when it was started last; closed: Close was called.
+	started time.Time
+	closed  bool
 }
+
+// restartInterval is the least time between two starts of mocword.
+const restartInterval = time.Second
 
 // New returns the source, named "mocword".
 func New(p Params) cmp.Source {
@@ -62,35 +75,63 @@ func (s source) WithParams(p cmp.Params) (any, error) {
 
 // Init starts mocword.
 func (s source) Init(context.Context, sdk.Host) error {
+	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	return s.start()
+}
+
+func (s source) start() error {
+	s.st.started = time.Now()
 	cmd := exec.Command(s.p.CommandPath, "--limit", "100")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
-	out, err := cmd.StdoutPipe()
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("cannot start %s (is it installed and in $PATH?): %w", s.p.CommandPath, err)
 	}
-	s.st.mu.Lock()
-	s.st.cmd, s.st.in, s.st.out = cmd, in, bufio.NewReader(out)
-	s.st.mu.Unlock()
+	out, quit, dead := make(chan string), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(dead)
+		defer func() { _ = cmd.Wait() }()
+		for r := bufio.NewReader(stdout); ; {
+			l, err := r.ReadString('\n')
+			if err != nil {
+				return
+			}
+			select {
+			case out <- l:
+			case <-quit:
+				return
+			}
+		}
+	}()
+	s.st.cmd, s.st.in, s.st.out, s.st.quit, s.st.dead, s.st.stale = cmd, in, out, quit, dead, 0
 	return nil
+}
+
+// stop stops the process.
+func (s source) stop() {
+	if s.st.cmd == nil {
+		return
+	}
+	s.st.in.Close()
+	_ = s.st.cmd.Process.Kill()
+	close(s.st.quit)
+	<-s.st.dead
+	s.st.cmd = nil
 }
 
 // Close stops mocword.
 func (s source) Close(context.Context) error {
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
-	if s.st.cmd == nil {
-		return nil
-	}
-	s.st.in.Close()
-	_ = s.st.cmd.Process.Kill()
-	_ = s.st.cmd.Wait()
-	s.st.cmd = nil
+	s.st.closed = true
+	s.stop()
 	return nil
 }
 
@@ -114,33 +155,46 @@ func (s source) Gather(ctx context.Context, _ sdk.Host, c *cmp.Context) (cmp.Gat
 	return cmp.Gathered{Start: start, Items: items}, nil
 }
 
-// ask sends a query and reads the answer, one line of words.
+// ask sends a query and reads the answer, one line of words. mocword is
+// started again when it ended.
 func (s source) ask(ctx context.Context, query string) (string, error) {
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
 	if s.st.cmd == nil {
-		return "", fmt.Errorf("mocword is not running")
+		if s.st.closed || time.Since(s.st.started) < restartInterval {
+			return "", errors.New("mocword is not running")
+		}
+		if err := s.start(); err != nil {
+			return "", err
+		}
+	}
+	// The answers of the requests that gave up come first.
+	for s.st.stale > 0 {
+		if _, err := s.answer(ctx); err != nil {
+			return "", err
+		}
+		s.st.stale--
 	}
 	if _, err := io.WriteString(s.st.in, strings.ReplaceAll(query, "\n", " ")+"\n"); err != nil {
+		s.stop()
 		return "", err
 	}
-	type res struct {
-		line string
-		err  error
+	line, err := s.answer(ctx)
+	if err != nil {
+		s.st.stale++
 	}
-	ch := make(chan res, 1)
-	go func() {
-		l, err := s.st.out.ReadString('\n')
-		ch <- res{l, err}
-	}()
+	return line, err
+}
+
+// answer is the next line of mocword.
+func (s source) answer(ctx context.Context) (string, error) {
 	select {
-	case r := <-ch:
-		return r.line, r.err
+	case l := <-s.st.out:
+		return l, nil
+	case <-s.st.dead:
+		s.stop()
+		return "", errors.New("mocword ended")
 	case <-ctx.Done():
-		// The answer comes later and would be read as the next one: start
-		// over on the next request.
-		_ = s.st.cmd.Process.Kill()
-		s.st.cmd = nil
 		return "", ctx.Err()
 	}
 }

@@ -550,8 +550,12 @@ func (s *Source) Close(ctx context.Context) error {
 	return nil
 }
 
+// restartInterval is the least time between two starts of a server: one
+// that cannot start is not started at every key.
+const restartInterval = time.Second
+
 // client returns the server for the file at path, starting it (or starting
-// it again after it died) when needed.
+// it again after it died, not more often than restartInterval) when needed.
 func (s *Source) client(path string) *client {
 	root := s.root(filepath.Dir(path))
 	s.mu.Lock()
@@ -560,7 +564,7 @@ func (s *Source) client(path string) *client {
 		return nil
 	}
 	cl := s.clients[root]
-	if cl == nil || !cl.alive() {
+	if cl == nil || !cl.alive() && time.Since(cl.started) >= restartInterval {
 		cl = startClient(&s.p, root)
 		s.clients[root] = cl
 	}

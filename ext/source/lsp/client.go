@@ -17,8 +17,9 @@ import (
 
 // client is one language server process serving one root directory.
 type client struct {
-	p    *Params
-	root string
+	p       *Params
+	root    string
+	started time.Time
 
 	ready   chan struct{} // closed when initialize finished (or failed)
 	initErr error
@@ -49,6 +50,7 @@ func startClient(p *Params, root string) *client {
 	cl := &client{
 		p:        p,
 		root:     root,
+		started:  time.Now(),
 		ready:    make(chan struct{}),
 		exited:   make(chan struct{}),
 		docs:     map[string]*docState{},

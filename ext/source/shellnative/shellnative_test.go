@@ -6,8 +6,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -223,5 +225,36 @@ func TestNoRestartAfterClose(t *testing.T) {
 	}
 	if src.st.cmd != nil {
 		t.Error("started after Close")
+	}
+}
+
+// Requests at the same time start one shell.
+func TestEnsureOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script")
+	}
+	dir := t.TempDir()
+	starts := filepath.Join(dir, "starts")
+	if err := os.WriteFile(filepath.Join(dir, "fish"),
+		[]byte("#!/bin/sh\necho start >> "+starts+"\nwhile read -r l; do :; done\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	src := New(Params{Shell: "fish"}).(source)
+	h := &cmptest.Host{Funcs: map[string]func(...any) (any, error){
+		"getcwd":  func(...any) (any, error) { return dir, nil },
+		"environ": func(...any) (any, error) { return map[string]any{"PATH": os.Getenv("PATH")}, nil },
+	}}
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() { _ = src.ensure(t.Context(), h) })
+	}
+	wg.Wait()
+	time.Sleep(200 * time.Millisecond)
+	if err := src.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(starts); strings.Count(string(b), "start") != 1 {
+		t.Errorf("%d shells started", strings.Count(string(b), "start"))
 	}
 }

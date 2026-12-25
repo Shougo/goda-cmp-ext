@@ -45,6 +45,8 @@ type source struct {
 }
 
 type state struct {
+	startMu sync.Mutex // one start at a time (ensure)
+
 	mu   sync.Mutex // one completion at a time
 	cmd  *exec.Cmd
 	dir  string // the scripts
@@ -164,9 +166,16 @@ func (s source) Init(ctx context.Context, h sdk.Host) error {
 		}
 	}()
 	s.st.mu.Lock()
+	defer s.st.mu.Unlock()
+	if s.st.closed {
+		// Closed while it started.
+		in.Close()
+		_ = cmd.Process.Kill()
+		<-dead
+		return os.RemoveAll(dir)
+	}
 	s.st.cmd, s.st.dir, s.st.in, s.st.out, s.st.cwd, s.st.dead = cmd, dir, in, out, cwd, dead
 	s.st.stale, s.st.started = 0, time.Now()
-	s.st.mu.Unlock()
 	return nil
 }
 
@@ -178,6 +187,8 @@ const restartInterval = time.Second
 // unknown then. Not more often than restartInterval, so that a shell that
 // cannot start is not started at every key.
 func (s source) ensure(ctx context.Context, h sdk.Host) error {
+	s.st.startMu.Lock()
+	defer s.st.startMu.Unlock()
 	s.st.mu.Lock()
 	if s.st.cmd != nil {
 		select {

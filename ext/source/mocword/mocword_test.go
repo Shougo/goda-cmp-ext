@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/Shougo/goda-cmp.vim/cmp"
 )
@@ -59,5 +60,57 @@ func TestGather(t *testing.T) {
 	// "camelCaseI": the query is "camel Case I"; "camelCase" stays in front.
 	if g.Start != 5 || !reflect.DeepEqual(ws, []string{"camelCaseis", "camelCasewas"}) {
 		t.Errorf("start %d words %q", g.Start, ws)
+	}
+}
+
+// fake is a source with the script as mocword.
+func fake(t *testing.T, script string) source {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script")
+	}
+	cmd := filepath.Join(t.TempDir(), "mocword")
+	if err := os.WriteFile(cmd, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := New(Params{CommandPath: cmd}).(source)
+	if err := src.Init(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { src.Close(context.Background()) })
+	return src
+}
+
+// A request that gives up (a key typed before the answer) neither stops
+// mocword nor gives its answer to the next one.
+func TestStaleAnswer(t *testing.T) {
+	src := fake(t, `while read -r q; do sleep 0.1; echo "to-$q"; done`)
+	for _, q := range []string{"a", "b"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		if l, err := src.ask(ctx, q); err == nil {
+			t.Fatalf("answered %q in time", l)
+		}
+		cancel()
+	}
+	if l, err := src.ask(t.Context(), "c"); err != nil || l != "to-c\n" {
+		t.Errorf("answer %q %v", l, err)
+	}
+}
+
+// mocword that ended is started again, but not at every key.
+func TestRestart(t *testing.T) {
+	src := fake(t, `read -r q; echo "to-$q"`)
+	if l, err := src.ask(t.Context(), "a"); err != nil || l != "to-a\n" {
+		t.Fatalf("answer %q %v", l, err)
+	}
+	<-src.st.dead
+	for range 2 {
+		if l, err := src.ask(t.Context(), "b"); err == nil {
+			t.Fatalf("answer %q of one that ended", l)
+		}
+	}
+	src.st.started = time.Now().Add(-restartInterval)
+	if l, err := src.ask(t.Context(), "c"); err != nil || l != "to-c\n" {
+		t.Errorf("answer %q %v", l, err)
 	}
 }
