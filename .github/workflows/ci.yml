@@ -52,7 +52,9 @@ jobs:
       - run: go version && vim --version | head -n 3 && nvim --version | head -n 1 && gopls version
       - run: gofmt -l . | tee /dev/stderr | (! read)
       - run: go vet ./...
-      - run: go test -race ./...
+      # -count=1: go test does not see that the scripts the editors read (Vim
+      # script, Lua) change, and gives the result in the cache of setup-go.
+      - run: go test -race -count=1 ./...
 
   # Windows and macOS: vet and the tests that need no editor, shell or
   # language server (-short; those run on Linux above).
